@@ -7,8 +7,8 @@
   "format": "openhands",
   "reference_version": "v1",
   "leaderboard_version": "v1.1",
-  "date": "2026-12-21",
-  "trajectories_sha256": "353268263ada626816ccf329f5f9e8acab6723241d9fe818b95bb3c72fc0a791",
+  "date": "2026-12-23",
+  "trajectories_sha256": "c222597bab16c47619a48a400ac8a12e1745dad369aaf48d3b87071c1fb0f543",
   "evaluation_logs_url": "",
   "runs": 235,
   "run": {
