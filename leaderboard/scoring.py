@@ -41,6 +41,11 @@ Both versions match a run against reference PTAs built from the same donor runs
          an agent groups its commands into tool calls, and how it spells
          the interpreter, then no longer changes which steps match.
 
+  v1.4   (draft) as v1.3, with blind retries counted only for the same call: three
+         or more steps in a row with the same tool, file, stage and arguments.
+         Up to v1.3 the arguments are ignored, so three different commands in a
+         row count as a retry, which lowers coherence.
+
 Usage:
     reference = build_reference(version, donor_traces, task)
     parts = score_parts(version, candidate, reference, passed)   # {"quality", "reference", "location"}
@@ -61,8 +66,8 @@ from swe_trace_sdk.models import LogEntry, Trace, Transition
 import commands
 import edits
 
-VERSIONS = ("v1", "v1.1", "v1.2", "v1.3")
-CORE_VERSIONS = ("v1.1", "v1.2", "v1.3")       # matched against a consensus core, with edit location
+VERSIONS = ("v1", "v1.1", "v1.2", "v1.3", "v1.4")
+CORE_VERSIONS = ("v1.1", "v1.2", "v1.3", "v1.4")       # matched against a consensus core, with edit location
 CORE_MIN_DONORS = 2
 CORE_MAX_PATHS = 200
 LOCATION_WEIGHT = 0.25
@@ -302,7 +307,7 @@ def restage(tr: Trace) -> Trace:
 def _prepare(version: str, tr: Trace) -> Trace:
     """A trace as the version compares it: terminal labels by their first real command; from v1.2 one terminal
     action per step; in draft v1.3 also shell edits as edit steps and stages set by the first source edit."""
-    if version == "v1.3":
+    if version in ("v1.3", "v1.4"):
         return normalize_terminal_labels(restage(terminal_actions(tr, shell_edits=True)))
     return normalize_terminal_labels(terminal_actions(tr) if version == "v1.2" else tr)
 
@@ -414,7 +419,8 @@ def reference_score(version: str, candidate: Trace, ref: Reference, passed: bool
         result = match.run(candidate, ref.merged, use_llm=False)
         return float(match.quality_assessment(result, candidate, ref.merged, passed=passed).quality_score)
     if version in CORE_VERSIONS:
-        m = match.run(_prepare(version, candidate), ref.core, use_llm=False, max_paths=CORE_MAX_PATHS).metrics
+        m = match.run(_prepare(version, candidate), ref.core, use_llm=False, max_paths=CORE_MAX_PATHS,
+                      retries_same_args=version == "v1.4").metrics
         free = (0.25 * m.coverage_percent + 25 * m.coherence_score + 18 * m.stage_completeness
                 + 12 * m.workflow_similarity + 0.10 * m.f1_score) / 0.9
         return round(max(0.0, min(100.0, free)), 1)
