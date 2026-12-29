@@ -829,13 +829,17 @@ def _same_call(a: "State", b: "State") -> bool:
     """Whether two steps with the same tool make the same call: identical arguments.
 
     An edit step that records only its file (a shell edit whose text is not
-    known) cannot be compared, so it does not count as the same call.
+    known) cannot be compared, so it does not count as the same call. When a
+    reader has simplified a command, it can keep what was run, and where, in
+    the state's ``metadata["call"]``; that must be the same too.
     """
     args_a = getattr(getattr(a, "log_entry", None), "args", None) or {}
     args_b = getattr(getattr(b, "log_entry", None), "args", None) or {}
     if getattr(a, "tool_used", "") in _EDIT_TOOLS and set(args_a) <= {"filePath"}:
         return False
-    return args_a == args_b
+    call_a = (getattr(a, "metadata", None) or {}).get("call")
+    call_b = (getattr(b, "metadata", None) or {}).get("call")
+    return args_a == args_b and call_a == call_b
 
 
 def _count_blind_retries(states: List["State"], same_args: bool = False) -> int:

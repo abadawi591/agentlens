@@ -269,6 +269,19 @@ class DraftV14Tests(unittest.TestCase):
         self.assertEqual(self.retries(calls, same_args=False), 1)
         self.assertEqual(self.retries(calls, same_args=True), 0)
 
+    def test_the_same_command_in_another_directory_is_not_a_retry(self):
+        import scoring
+        from swe_trace_sdk.intent import _count_blind_retries
+
+        def retries(commands_run):
+            tr = scoring._prepare("v1.4", TerminalActionsTests.trace([("run_in_terminal", {"command": c}, "ok") for c in commands_run]))
+            return _count_blind_retries(TerminalActionsTests.steps(tr), same_args=True)
+
+        self.assertEqual(retries([f"cd /testbed/{d} && python -m pytest -q" for d in ("a", "b", "c")]), 0)
+        self.assertEqual(retries(["cd /testbed/a && python -m pytest -q"] * 3), 1)
+        self.assertEqual(retries(["python -m pytest -q", "cd /testbed/b", "python -m pytest -q", "cd /testbed/c", "python -m pytest -q"]), 0)
+        self.assertEqual(retries([f"SEED={n} python -m pytest -q" for n in (1, 2, 3)]), 0)
+
     def test_only_v14_changes_the_score(self):
         import scoring
         tr = TerminalActionsTests.trace(
