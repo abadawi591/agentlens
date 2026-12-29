@@ -282,6 +282,18 @@ class DraftV14Tests(unittest.TestCase):
         self.assertEqual(retries(["python -m pytest -q", "cd /testbed/b", "python -m pytest -q", "cd /testbed/c", "python -m pytest -q"]), 0)
         self.assertEqual(retries([f"SEED={n} python -m pytest -q" for n in (1, 2, 3)]), 0)
 
+    def test_directories_count_in_the_v14_score(self):
+        import scoring
+
+        def score(version, dirs):
+            calls = [("replace_string_in_file", {"filePath": "/pkg/a.py", "oldString": "a", "newString": "b"}, "edited")]
+            calls += [("run_in_terminal", {"command": f"cd /testbed/{d} && python -m pytest -q"}, "1 passed") for d in dirs]
+            tr = TerminalActionsTests.trace(calls)
+            return scoring.reference_score(version, tr, scoring.build_reference(version, [tr, tr]), True)
+
+        self.assertGreater(score("v1.4", ("a", "b", "c")), score("v1.4", ("a", "a", "a")))
+        self.assertEqual(score("v1.3", ("a", "b", "c")), score("v1.3", ("a", "a", "a")))
+
     def test_only_v14_changes_the_score(self):
         import scoring
         tr = TerminalActionsTests.trace(
