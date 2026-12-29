@@ -825,6 +825,16 @@ def workflow_similarity(fp_a: str, fp_b: str) -> float:
 _EDIT_TOOLS = ("replace_string_in_file", "create_file", "multi_replace_string_in_file")
 
 
+# Arguments that are notes about a call, not part of what it does.
+_NOTE_ARGS = frozenset({"thought", "summary", "explanation", "goal", "security_risk", "confirmation_state", "impl_source"})
+
+
+def call_args(state: "State") -> dict:
+    """The arguments of a step's tool call that say what it does (without notes such as the agent's thought)."""
+    args = getattr(getattr(state, "log_entry", None), "args", None) or {}
+    return {k: v for k, v in args.items() if k not in _NOTE_ARGS}
+
+
 def _same_call(a: "State", b: "State") -> bool:
     """Whether two steps with the same tool make the same call: identical arguments.
 
@@ -833,8 +843,7 @@ def _same_call(a: "State", b: "State") -> bool:
     reader has simplified a command, it can keep what was run, and where, in
     the state's ``metadata["call"]``; that must be the same too.
     """
-    args_a = getattr(getattr(a, "log_entry", None), "args", None) or {}
-    args_b = getattr(getattr(b, "log_entry", None), "args", None) or {}
+    args_a, args_b = call_args(a), call_args(b)
     if getattr(a, "tool_used", "") in _EDIT_TOOLS and set(args_a) <= {"filePath"}:
         return False
     call_a = (getattr(a, "metadata", None) or {}).get("call")

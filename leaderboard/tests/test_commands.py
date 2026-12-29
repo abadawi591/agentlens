@@ -281,6 +281,23 @@ class DraftV14Tests(unittest.TestCase):
         self.assertEqual(retries(["cd /testbed/a && python -m pytest -q"] * 3), 1)
         self.assertEqual(retries(["python -m pytest -q", "cd /testbed/b", "python -m pytest -q", "cd /testbed/c", "python -m pytest -q"]), 0)
         self.assertEqual(retries([f"SEED={n} python -m pytest -q" for n in (1, 2, 3)]), 0)
+        self.assertEqual(retries([f"cd /tmp/{d} && python -m pytest -q" for d in ("a", "b", "c")]), 0)
+        self.assertEqual(retries(["cd /tmp/a && python -m pytest -q"] * 3), 1)
+        self.assertEqual(retries(["cd $DIR && python -m pytest -q"] * 3), 0)            # the directory cannot be told
+
+    def test_other_arguments_count_and_notes_do_not(self):
+        import scoring
+        from swe_trace_sdk.intent import _count_blind_retries
+
+        def retries(command, **changing):
+            calls = [("run_in_terminal", {"command": command, **{k: v[i] for k, v in changing.items()}}, "ok") for i in range(3)]
+            tr = scoring._prepare("v1.4", TerminalActionsTests.trace(calls))
+            return _count_blind_retries(TerminalActionsTests.steps(tr), same_args=True)
+
+        for command in ("cd /testbed && python -m pytest -q", "python -m pytest -q"):
+            self.assertEqual(retries(command, timeout=(60, 120, 240)), 0)
+            self.assertEqual(retries(command, timeout=(60, 60, 60)), 1)
+            self.assertEqual(retries(command, thought=("try", "again", "once more")), 1)
 
     def test_directories_count_in_the_v14_score(self):
         import scoring

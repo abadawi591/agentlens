@@ -61,7 +61,7 @@ from dataclasses import dataclass, field
 from swe_trace_sdk import match, trace as trace_api
 from swe_trace_sdk._generator import TraceGenerator
 from swe_trace_sdk.equivalence import StateEquivalence
-from swe_trace_sdk.intent import label_trace_intents
+from swe_trace_sdk.intent import call_args, label_trace_intents
 from swe_trace_sdk.models import LogEntry, Trace, Transition
 
 import commands
@@ -177,7 +177,7 @@ def _command_actions(command: str, output, shell: commands.Shell, shell_edits: b
     action that writes repository source files becomes edit steps."""
     segments = commands.split_command(command)
     if segments is None:                 # a command that cannot be parsed stays one step
-        return [("run_in_terminal", {"command": commands.normalize(command)}, output, (shell.cwd, command.strip()))]
+        return [("run_in_terminal", {"command": commands.normalize(command)}, output, (shell.where, command.strip()))]
     actions, headers, pending = [], [], ""
     for seg in segments:
         if commands.is_setup(seg):
@@ -190,12 +190,12 @@ def _command_actions(command: str, output, shell: commands.Shell, shell_edits: b
         written = _shell_edits(action, shell) if shell_edits else []
         if written:
             for k, (tool, args) in enumerate(written):
-                actions.append((tool, args, (shell.cwd, seg)))
+                actions.append((tool, args, (shell.where, seg)))
                 headers.append(pending if k == 0 else "")
             pending = ""
             continue
         view = commands.file_view(action, shell.cwd)
-        actions.append((*(("read_file", view) if view else ("run_in_terminal", {"command": action})), (shell.cwd, seg)))
+        actions.append((*(("read_file", view) if view else ("run_in_terminal", {"command": action})), (shell.where, seg)))
         headers.append(pending)
         pending = ""
     if not actions:
@@ -221,6 +221,8 @@ def terminal_actions(tr: Trace, shell_edits: bool = False) -> Trace:
             plan.append((s, None, None))
             continue
         actions = _command_actions(command, e.response, shell, shell_edits)
+        options = tuple(sorted((k, repr(v)) for k, v in call_args(s).items() if k != "command"))   # e.g. a timeout
+        actions = [(tool, args, output, (*call, options)) for tool, args, output, call in actions]
         same = len(actions) == 1 and actions[0][0] == "run_in_terminal" and actions[0][1]["command"] == command.strip()
         plan.append((s, None if same else actions, actions[0][3] if same else None))
         changed |= not same
